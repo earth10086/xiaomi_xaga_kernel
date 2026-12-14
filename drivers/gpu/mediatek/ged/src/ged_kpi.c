@@ -84,12 +84,6 @@
 #define GED_KPI_FRC_SW_VSYNC_MODE   3
 #define GED_KPI_FRC_MODE_TYPE       int
 
-enum {
-	g_idle_set_finish,
-	g_idle_set_prepare,
-	g_idle_fix
-};
-
 struct GED_KPI_HEAD {
 	int pid;
 	int i32Count;
@@ -234,13 +228,12 @@ struct GED_KPI_MEOW_DVFS_FREQ_PRED {
 	int eara_fps_margin;
 	int gpu_time;
 };
-
 static struct GED_KPI_MEOW_DVFS_FREQ_PRED *g_psGIFT;
 
 int g_target_fps_default = GED_KPI_MAX_FPS;
 int g_target_time_default = GED_KPI_SEC_DIVIDER / GED_KPI_MAX_FPS;
 
-#define GED_KPI_TOTAL_ITEMS 256
+#define GED_KPI_TOTAL_ITEMS 128
 #define GED_KPI_UID(pid, wnd) (pid | ((unsigned long)wnd))
 #define SCREEN_IDLE_PERIOD 500000000
 
@@ -269,9 +262,6 @@ static unsigned int is_GED_KPI_enabled = 1;
 
 static unsigned int g_force_gpu_dvfs_fallback;
 static int g_fb_dvfs_threshold = 80;
-static int idle_fw_set_flag;
-static int g_is_idle_fw_enable;
-
 module_param(g_fb_dvfs_threshold, int, 0644);
 
 // module_param(gx_dfps, uint, 0644);
@@ -1019,19 +1009,6 @@ static void ged_kpi_work_cb(struct work_struct *psWork)
 					psTimeStamp->i32FrameID);
 				goto work_cb_end;
 			}
-			/* powerhal scenario set default 5ms */
-			if (idle_fw_set_flag == g_idle_set_prepare) {
-				if (!g_is_idle_fw_enable) {
-					mtk_set_gpu_idle(5);
-					idle_fw_set_flag = g_idle_set_finish;
-				} else {
-					if (g_target_fps_default <= 60)
-						mtk_set_gpu_idle(0);
-					else
-						mtk_set_gpu_idle(5);
-					idle_fw_set_flag = g_idle_set_finish;
-				}
-			}
 
 			/* new data */
 			psKPI->pid = psTimeStamp->pid;
@@ -1425,13 +1402,6 @@ static void ged_kpi_work_cb(struct work_struct *psWork)
 				psKPI->i32QueueID == psTimeStamp->i32FrameID))
 					break;
 				psKPI = NULL;
-
-				// check for abnormal list
-				if (psListEntry->prev == NULL || psListEntry->next == NULL)
-					GED_LOGI(
-				"[GED_KPI] PID: 0x%x, Wnd:0x%llx, count: %d. prev/next: %p/%p",
-						psHead->pid, psHead->ullWnd, psHead->i32Count,
-						psListEntry->prev, psListEntry->next);
 			}
 
 			if (psKPI) {
@@ -1950,11 +1920,6 @@ unsigned int ged_kpi_get_cur_avg_gpu_freq(void)
 #endif /* MTK_GED_KPI */
 }
 /* ------------------------------------------------------------------- */
-unsigned int ged_kpi_get_fw_idle(void)
-{
-	return g_is_idle_fw_enable;
-}
-/* ------------------------------------------------------------------- */
 void ged_dfrc_fps_limit_cb(unsigned int target_fps)
 {
 	g_target_fps_default =
@@ -1965,9 +1930,10 @@ void ged_dfrc_fps_limit_cb(unsigned int target_fps)
 	GED_LOGI("[GED_KPI] dfrc_fps:%d, dfrc_time %u\n",
 		g_target_fps_default, g_target_time_default);
 #endif /* GED_KPI_DEBUG */
-
-	idle_fw_set_flag = g_idle_set_prepare;
-
+	if (target_fps <= 60)
+		mtk_set_gpu_idle(0);
+	else
+		mtk_set_gpu_idle(5);
 }
 /* ------------------------------------------------------------------- */
 GED_ERROR ged_kpi_system_init(void)
@@ -2089,13 +2055,6 @@ void ged_kpi_set_target_FPS_margin(u64 ulID, int target_FPS,
 #endif /* MTK_GED_KPI */
 }
 EXPORT_SYMBOL(ged_kpi_set_target_FPS_margin);
-/* ------------------------------------------------------------------- */
-void ged_kpi_set_fw_idle(unsigned int time)
-{
-	g_is_idle_fw_enable = time;
-	idle_fw_set_flag = g_idle_set_prepare;
-}
-EXPORT_SYMBOL(ged_kpi_set_fw_idle);
 /* ------------------------------------------------------------------- */
 
 static GED_BOOL ged_kpi_find_riskyBQ_func(unsigned long ulID,

@@ -566,7 +566,7 @@ GED_ERROR ged_dvfs_um_commit(unsigned long gpu_tar_freq, bool bFallback)
 	int i;
 	int ui32CurFreqID;
 	int minfreq_idx;
-	unsigned int ui32NewFreqID = 0;
+	unsigned int ui32NewFreqID;
 	unsigned long gpu_freq;
 	unsigned int sentinalLoading = 0;
 
@@ -767,11 +767,6 @@ static int ged_dvfs_fb_gpu_dvfs(int t_gpu, int t_gpu_target,
 			ged_dvfs_gpu_freq_commit((unsigned long)i32NewFreqID
 			, ged_get_freq_by_idx(i32NewFreqID)
 			, GED_DVFS_LOADING_BASE_COMMIT);
-
-			/* Reset frame window when FB to LB */
-			num_pre_frames = 0;
-			for (i = 0; i < GED_DVFS_BUSY_CYCLE_MONITORING_WINDOW_NUM; i++)
-				busy_cycle[i] = 0;
 		}
 
 	}
@@ -1001,7 +996,7 @@ static bool ged_dvfs_policy(
 
 	int loading_mode;
 	int minfreq_idx;
-	int idx_diff = 0;
+	int idx_diff;
 
 	if (ui32GPUFreq < 0 || ui32GPUFreq > ged_get_min_oppidx())
 		return GED_FALSE;
